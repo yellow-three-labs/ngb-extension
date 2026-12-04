@@ -9,13 +9,15 @@
         "windows",
         "alarms",
         "storage",
-        "favicon"
+        "favicon",
+        "unlimitedStorage"
     ],
     "host_permissions": [
         "<all_urls>"
     ],
     "background": {
-        "service_worker": "background.js"
+        "service_worker": "background.js",
+        "type": "module"
     },
     "icons": {
         "16": "icon.svg",
@@ -31,8 +33,12 @@
     },
     "web_accessible_resources": [
         {
-            "resources": ["/_favicon/*"],
-            "matches": ["<all_urls>"]
+            "resources": [
+                "/_favicon/*"
+            ],
+            "matches": [
+                "<all_urls>"
+            ]
         }
     ]
 }

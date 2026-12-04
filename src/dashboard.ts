@@ -3,6 +3,7 @@ import './style.css'
 import type { TabData, WindowData, Snapshot, NGBSettings, Collection, FilteredWindow, FormattedHistory } from './types'
 import { DEFAULT_SETTINGS, FALLBACK_ICON } from './defaults'
 import { applyTheme, getFaviconUrl, groupColorStyle } from './helpers'
+import { getLatestSnapshot, getNextCheckText } from './state'
 
 interface NGBComponent {
   liveState: WindowData[]
@@ -36,7 +37,7 @@ interface NGBComponent {
   closeSettings(): void
   isSettingsModalVisible: boolean
   settingsModalClasses: string
-  storageUsage: { mb: string; pct: string }
+  storageUsage: { mb: string }
   nextCheckText: string
   saveCollection(name: string): void
   loadCollection(collection: Collection): void
@@ -232,25 +233,12 @@ function createComponent(): NGBComponent & ThisType<NGBComponent> {
     get storageUsage() {
       const size = new Blob([JSON.stringify(this.history || [])]).size
       const mb = (size / (1024 * 1024)).toFixed(2)
-      const pct = ((size / (10 * 1024 * 1024)) * 100).toFixed(1)
-      return { mb, pct }
+      return { mb }
     },
 
     get nextCheckText() {
-      const snaps = this.history || []
-      const lastSnap = snaps[snaps.length - 1]
-      if (!lastSnap?.timestamp) return '—'
-      const lastTime = new Date(lastSnap.timestamp).getTime()
-      const nextTime = lastTime + (this.interval * 60 * 1000)
-      const now = Date.now()
-      const remaining = Math.max(0, Math.floor((nextTime - now) / 60000))
-      if (remaining <= 0) return 'Şimdi'
-      if (remaining >= 60) {
-        const h = Math.floor(remaining / 60)
-        const m = remaining % 60
-        return m > 0 ? `${h} saat ${m} dakika` : `${h} saat`
-      }
-      return `${remaining} dakika`
+      // Geçmiş en yeni başta tutulur; en son kayıt history[0]'dır.
+      return getNextCheckText(this.history || [], this.interval, Date.now())
     },
 
     saveCollection(name: string) {
@@ -308,7 +296,8 @@ function createComponent(): NGBComponent & ThisType<NGBComponent> {
     removeSnapshotsOnly() {
       chrome.storage.local.get('history_snapshots', (res) => {
         const snaps = (res.history_snapshots as Snapshot[]) || []
-        const current = snaps[snaps.length - 1]
+        // Geçmiş en yeni başta tutulur; "son kayıt" = en yeni (ilk) kayıttır.
+        const current = getLatestSnapshot(snaps)
         chrome.storage.local.set({ history_snapshots: current ? [current] : [] }, () => {
           this.history = current ? [current] : []
         })

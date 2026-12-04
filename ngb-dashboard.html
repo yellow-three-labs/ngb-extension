@@ -217,7 +217,7 @@
 
       <div class="bg-base-200/30 p-3 rounded-xl border border-base-200">
         <div class="text-[10px] text-base-content/40 font-medium text-center">
-          Depolama: <span x-text="storageUsage.mb"></span>MB / 10MB (<span x-text="storageUsage.pct"></span>%)
+          Depolama: <span x-text="storageUsage.mb"></span> MB
         </div>
       </div>
     </aside>
@@ -318,6 +318,10 @@
               <label class="flex items-center gap-2.5 py-1.5 cursor-pointer hover:text-base-content/80 transition-colors group">
                 <input type="checkbox" x-model="settings.ignoreBrowserFeatureTabs" @change="saveSettings" class="toggle toggle-xs shrink-0" />
                 <span class="text-sm text-base-content/70 group-hover:text-base-content">Ignore browser feature tabs</span>
+              </label>
+              <label class="flex items-center gap-2.5 py-1.5 cursor-pointer hover:text-base-content/80 transition-colors group">
+                <input type="checkbox" x-model="settings.ignoreIncognito" @change="saveSettings" class="toggle toggle-xs shrink-0" />
+                <span class="text-sm text-base-content/70 group-hover:text-base-content">Gizli pencereleri kaydetme</span>
               </label>
             </div>
           </div>
