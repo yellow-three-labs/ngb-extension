@@ -1,0 +1,573 @@
+<!doctype html>
+<html lang="tr" data-theme="lemonade">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/png"
+    href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=" />
+  <title>NGB - Next Generation Bookmarks</title>
+</head>
+
+<body class="bg-base-200 min-h-screen text-base-content font-sans antialiased">
+
+  <div x-data="ngbDashboard" class="flex h-screen w-screen overflow-hidden">
+
+    <aside class="w-64 bg-base-100 border-r border-base-300 p-4 flex flex-col justify-between shrink-0">
+      <div class="flex flex-col gap-6">
+        <div class="flex items-center gap-2 px-2">
+          <span class="text-2xl font-black tracking-wider text-primary">NGB</span>
+          <div class="badge badge-sm badge-outline badge-primary font-bold mt-1">v2.1</div>
+        </div>
+
+        <div class="flex flex-col gap-1">
+          <span class="text-[10px] font-bold text-base-content/40 uppercase tracking-widest px-2 mb-1">Oturumlar</span>
+
+          <button @click="backToLive" class="btn btn-sm justify-between w-full no-animation"
+            :class="isViewingHistory ? 'btn-ghost' : 'btn-primary'">
+            <span class="flex items-center gap-2">Bu Tarayıcı</span>
+            <span class="badge badge-sm" :class="isViewingHistory ? 'badge-ghost bg-base-200' : 'badge-secondary'"
+              x-text="totalTabsCount"></span>
+          </button>
+        </div>
+
+        <div class="flex flex-col gap-1">
+          <span class="text-[10px] font-bold text-base-content/40 uppercase tracking-widest px-2 mb-1">Koleksiyonlar</span>
+
+          <template x-if="collections.length === 0">
+            <div class="p-4 border border-dashed border-base-300 rounded-box text-center text-xs text-base-content/50 bg-base-50/30">
+              Henüz kaydedilmiş koleksiyon bulunmuyor.
+            </div>
+          </template>
+
+          <template x-for="(col, i) in collections">
+            <div class="flex items-center gap-1 group">
+              <button @click="loadCollection(col)"
+                class="btn btn-xs btn-ghost justify-start gap-2 flex-1 truncate normal-case font-medium">
+                <span class="truncate" x-text="col.name"></span>
+              </button>
+              <button @click="deleteCollection(i)"
+                class="btn btn-xs btn-ghost text-error opacity-0 group-hover:opacity-100 shrink-0">✕</button>
+            </div>
+          </template>
+
+          <button @click="saveCollection(prompt('Koleksiyon adı:'))"
+            class="btn btn-xs btn-outline btn-primary mt-1 w-full normal-case gap-1">
+            + Koleksiyon Kaydet
+          </button>
+        </div>
+      </div>
+      <div class="border-t border-base-200 pt-3 flex flex-col gap-2">
+        <button @click="openSettings"
+          class="btn btn-sm btn-ghost justify-start gap-2 text-base-content/70 hover:text-primary w-full normal-case font-medium rounded-lg">
+          ⚙️ Ayarlar
+        </button>
+        <div class="text-[11px] text-base-content/30 text-center font-medium">
+          Next Generation Bookmarks
+        </div>
+      </div>
+    </aside>
+
+    <main class="flex-1 flex flex-col bg-base-100 min-w-0">
+
+      <header class="navbar bg-base-100 border-b border-base-300 px-6 h-16 justify-between gap-4 shrink-0 z-10">
+        <div class="flex-1 max-w-md">
+          <label class="input input-sm input-bordered flex items-center gap-2 w-full focus-within:input-primary">
+            <input type="text" x-model="searchQuery" placeholder="Sekme başlığı veya URL içinde ara..." class="grow" />
+            <span class="opacity-50">🔍</span>
+          </label>
+        </div>
+        <div class="flex gap-2 shrink-0">
+          <button @click="importSnapshot" class="btn btn-outline btn-sm">📥 İçeri Aktar</button>
+          <button @click="exportSnapshot" class="btn btn-outline btn-sm">📤 Dışarı Aktar</button>
+        </div>
+      </header>
+
+      <template x-if="isLoading">
+        <div class="flex-1 flex items-center justify-center">
+          <div class="flex flex-col items-center gap-3">
+            <span class="loading loading-spinner loading-lg text-primary"></span>
+            <span class="text-sm text-base-content/50">Yükleniyor...</span>
+          </div>
+        </div>
+      </template>
+
+      <template x-if="!isLoading && isViewingHistory">
+        <div class="alert alert-warning rounded-none py-2 px-6 flex justify-between items-center text-xs shrink-0 font-medium">
+          <div class="flex items-center gap-2">
+            <span>⚠️ Geçmiş bir kayda bakıyorsunuz.</span>
+          </div>
+          <button @click="backToLive" class="btn btn-xs btn-neutral text-white">Canlı Oturuma Dön</button>
+        </div>
+      </template>
+
+      <div x-show="!isLoading" class="p-6 overflow-y-auto flex-1 bg-base-200/50 space-y-4">
+        <template x-for="win in filteredState">
+
+          <div class="card card-sm bg-base-100 border border-base-300 shadow-sm rounded-xl overflow-hidden">
+            <div class="bg-base-200/60 px-4 py-2.5 border-b border-base-300 flex justify-between items-center">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-base-content/70 flex items-center gap-2">
+                <span x-text="win.window_type === 'incognito' ? '🕵️‍♂️ Gizli Pencere' : '💻 Normal Pencere'"></span>
+                <span x-text="win.display_id" class="text-primary font-black"></span>
+              </h3>
+              <span class="badge badge-sm badge-neutral font-semibold" x-text="win.tab_count_text"></span>
+            </div>
+
+            <div class="divide-y divide-base-200">
+              <!-- Ungrouped tabs -->
+              <template x-for="tab in getUngroupedTabs(win.tabs)">
+                <div @click="focusTab(tab.tab_id, win.window_id)"
+                  class="flex items-center justify-between gap-3 py-2 px-4 hover:bg-base-200/60 transition-colors group cursor-pointer"
+                  :class="tab.is_active ? 'border-l-4 border-primary bg-primary/5 pl-3' : ''">
+
+                  <div class="flex items-center gap-3 min-w-0 flex-1">
+                    <img :src="tab.safe_icon" class="w-4 h-4 object-contain shrink-0 rounded" />
+                    <a :href="tab.url" @click.prevent class="text-sm truncate hover:text-primary flex-1 transition-all"
+                      :class="tab.is_active ? 'font-semibold text-primary' : 'text-base-content/80'"
+                      x-text="tab.title || tab.url"></a>
+                  </div>
+                  <div class="flex items-center shrink-0" x-show="!isViewingHistory">
+                    <button @click.stop="closeTab(tab.tab_id)"
+                      class="btn btn-ghost btn-xs text-error opacity-0 group-hover:opacity-100 transition-opacity rounded-md" title="Sekmeyi Kapat">✕</button>
+                  </div>
+                </div>
+              </template>
+
+              <!-- Grouped tabs by groups -->
+              <template x-for="group in win.groups">
+                <div>
+                  <div @click="toggleGroup(group.group_id)"
+                    class="flex items-center justify-between gap-2 px-4 py-2 cursor-pointer transition-colors select-none hover:bg-base-200/50"
+                    :class="isGroupExpanded(group.group_id) ? 'bg-base-200/40' : 'bg-base-200/20'">
+                    <div class="flex items-center gap-2 min-w-0">
+                      <span class="text-xs transition-transform duration-150" :class="isGroupExpanded(group.group_id) ? '' : '-rotate-90'">▼</span>
+                      <span class="w-2.5 h-2.5 rounded-full inline-block shrink-0"
+                        :class="group.color === 'blue' ? 'bg-blue-500' : group.color === 'red' ? 'bg-red-500' : group.color === 'yellow' ? 'bg-yellow-500' : group.color === 'green' ? 'bg-green-500' : group.color === 'pink' ? 'bg-pink-500' : group.color === 'purple' ? 'bg-purple-500' : group.color === 'cyan' ? 'bg-cyan-500' : group.color === 'orange' ? 'bg-orange-500' : 'bg-gray-400'"></span>
+                      <span class="text-xs font-bold truncate" x-text="group.title || ('Grup ' + group.group_id)"></span>
+                      <span class="badge badge-xs font-bold" x-text="getGroupTabs(win.tabs, group.group_id).length"></span>
+                    </div>
+                  </div>
+                  <div x-show="isGroupExpanded(group.group_id)" class="bg-base-100">
+                    <template x-for="tab in getGroupTabs(win.tabs, group.group_id)">
+                      <div @click="focusTab(tab.tab_id, win.window_id)"
+                        class="flex items-center justify-between gap-3 py-2 pl-8 pr-4 hover:bg-base-200/60 transition-colors group cursor-pointer"
+                        :class="tab.is_active ? 'border-l-4 border-primary bg-primary/5' : ''">
+                        <div class="flex items-center gap-3 min-w-0 flex-1">
+                          <img :src="tab.safe_icon" class="w-4 h-4 object-contain shrink-0 rounded" />
+                          <a :href="tab.url" @click.prevent class="text-sm truncate hover:text-primary flex-1 transition-all"
+                            :class="tab.is_active ? 'font-semibold text-primary' : 'text-base-content/80'"
+                            x-text="tab.title || tab.url"></a>
+                        </div>
+                        <div class="flex items-center shrink-0" x-show="!isViewingHistory">
+                          <button @click.stop="closeTab(tab.tab_id)"
+                            class="btn btn-ghost btn-xs text-error opacity-0 group-hover:opacity-100 transition-opacity rounded-md" title="Sekmeyi Kapat">✕</button>
+                        </div>
+                      </div>
+                    </template>
+                  </div>
+                </div>
+              </template>
+            </div>
+          </div>
+
+        </template>
+      </div>
+    </main>
+
+    <aside class="w-72 bg-base-100 border-l border-base-300 p-4 flex flex-col gap-6 overflow-y-auto shrink-0">
+
+      <div class="flex flex-col gap-3">
+        <span class="text-[10px] font-bold text-base-content/50 uppercase tracking-widest px-1">Zaman Tüneli</span>
+
+        <ul class="timeline timeline-vertical timeline-compact w-full px-1">
+          <li>
+            <div class="timeline-middle">
+              <div class="w-3 h-3 rounded-full border-2 border-primary"
+                :class="isViewingHistory ? 'bg-base-100' : 'bg-primary shadow-sm shadow-primary/40'"></div>
+            </div>
+            <div class="timeline-end py-1.5 px-3 cursor-pointer w-full hover:bg-base-200/50 rounded-lg transition-colors"
+              @click="backToLive">
+              <div class="text-xs font-bold text-primary">Şimdi</div>
+              <div class="text-[10px] text-base-content/50 font-medium">Canlı Oturum</div>
+            </div>
+            <hr class="bg-base-300" />
+          </li>
+
+          <template x-for="snap in formattedHistory">
+            <li>
+              <div class="timeline-middle">
+                <div class="w-3 h-3 rounded-full bg-base-300 border-2 border-base-100"></div>
+              </div>
+              <div
+                class="timeline-end p-3 border border-base-200 hover:border-primary/40 hover:bg-primary/5 rounded-xl cursor-pointer my-1 bg-base-50/50 w-full transition-all group"
+                @click="viewPastSnapshot(snap.raw_data)">
+                <div class="flex justify-between items-center">
+                  <span class="text-xs font-bold text-base-content/90 group-hover:text-primary transition-colors"
+                    x-text="snap.time_text"></span>
+                  <span class="badge badge-sm font-bold bg-base-300/80 text-base-content/70 border-none"
+                    x-text="snap.tabs_count_text"></span>
+                </div>
+                <div class="text-[10px] text-base-content/50 mt-1 font-medium" x-text="snap.event_icon_text"></div>
+              </div>
+              <hr class="bg-base-300" />
+            </li>
+          </template>
+        </ul>
+      </div>
+
+      <div class="bg-base-200/30 p-3 rounded-xl border border-base-200">
+        <div class="text-[10px] text-base-content/40 font-medium text-center">
+          Depolama: <span x-text="storageUsage.mb"></span>MB / 10MB (<span x-text="storageUsage.pct"></span>%)
+        </div>
+      </div>
+    </aside>
+
+  <div x-show="isSettingsModalVisible" :class="settingsModalClasses" @keydown.escape.window="closeSettings">
+
+    <div
+      class="modal-box max-w-[500px] w-full bg-base-100 rounded-xl shadow-xl border border-base-300 p-0 flex flex-col gap-0 overflow-hidden">
+
+      <!-- Header -->
+      <div class="flex items-center justify-between px-5 py-3.5 border-b border-base-200">
+        <h2 class="text-base font-bold flex items-center gap-2.5">
+          <svg viewBox="0 0 24 24" height="20" width="20" fill="none" stroke="currentColor" stroke-width="2" class="text-base-content/60">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+          </svg>
+          Settings
+        </h2>
+        <button @click="closeSettings" class="btn btn-xs btn-circle btn-ghost text-base-content/50 hover:text-base-content">✕</button>
+      </div>
+
+      <!-- Tab Bar -->
+      <div class="flex border-b border-base-200 px-2 bg-base-50/50" role="tablist">
+        <button @click="settingsTab = 'tabs'" role="tab" :aria-selected="settingsTab === 'tabs'"
+          :class="settingsTab === 'tabs' ? 'border-b-2 border-primary text-primary font-semibold' : 'text-base-content/50 hover:text-base-content/70 border-b-2 border-transparent'"
+          class="px-3 py-2.5 text-xs uppercase tracking-wider transition-all duration-150">
+          Sekmeler
+        </button>
+        <button @click="settingsTab = 'collections'" role="tab" :aria-selected="settingsTab === 'collections'"
+          :class="settingsTab === 'collections' ? 'border-b-2 border-primary text-primary font-semibold' : 'text-base-content/50 hover:text-base-content/70 border-b-2 border-transparent'"
+          class="px-3 py-2.5 text-xs uppercase tracking-wider transition-all duration-150">
+          Koleksiyonlar
+        </button>
+        <button @click="settingsTab = 'history'" role="tab" :aria-selected="settingsTab === 'history'"
+          :class="settingsTab === 'history' ? 'border-b-2 border-primary text-primary font-semibold' : 'text-base-content/50 hover:text-base-content/70 border-b-2 border-transparent'"
+          class="px-3 py-2.5 text-xs uppercase tracking-wider transition-all duration-150">
+          Geçmiş
+        </button>
+        <button @click="settingsTab = 'general'" role="tab" :aria-selected="settingsTab === 'general'"
+          :class="settingsTab === 'general' ? 'border-b-2 border-primary text-primary font-semibold' : 'text-base-content/50 hover:text-base-content/70 border-b-2 border-transparent'"
+          class="px-3 py-2.5 text-xs uppercase tracking-wider transition-all duration-150">
+          Genel
+        </button>
+      </div>
+
+      <!-- Tab Panels -->
+      <div class="overflow-y-auto max-h-[60vh]">
+
+        <!-- === SEKMELER TAB === -->
+        <div x-show="settingsTab === 'tabs'" class="divide-y divide-base-100">
+
+          <label class="flex items-center justify-between px-5 py-2.5 cursor-pointer hover:bg-base-200/30 transition-colors group">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <input type="checkbox" x-model="settings.listCurrentWindowFirst" @change="saveSettings" class="toggle toggle-sm shrink-0" />
+              <span class="text-sm">List current window first</span>
+            </div>
+          </label>
+          <label class="flex items-center justify-between px-5 py-2.5 cursor-pointer hover:bg-base-200/30 transition-colors group">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <input type="checkbox" x-model="settings.confirmCloseWindowsTabs" @change="saveSettings" class="toggle toggle-sm shrink-0" />
+              <span class="text-sm">Confirm closing windows and tabs</span>
+            </div>
+          </label>
+          <label class="flex items-center justify-between px-5 py-2.5 cursor-pointer hover:bg-base-200/30 transition-colors group">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <input type="checkbox" x-model="settings.warnOpenLotsTabs" @change="saveSettings" class="toggle toggle-sm shrink-0" />
+              <span class="text-sm">Warn when opening lots of tabs</span>
+            </div>
+          </label>
+          <label class="flex items-center justify-between px-5 py-2.5 cursor-pointer hover:bg-base-200/30 transition-colors group">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <input type="checkbox" x-model="settings.enableOptimizations" @change="saveSettings" class="toggle toggle-sm shrink-0" />
+              <span class="text-sm">Enable optimizations</span>
+            </div>
+          </label>
+          <label class="flex items-center justify-between px-5 py-2.5 cursor-pointer hover:bg-base-200/30 transition-colors group">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <input type="checkbox" x-model="settings.showTabCountOnIcon" @change="saveSettings" class="toggle toggle-sm shrink-0" />
+              <span class="text-sm">Show tab count on extension icon</span>
+            </div>
+          </label>
+
+          <div class="bg-base-50/50 px-5 py-2.5">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-base-content/40 mb-1.5">Ignored tabs</div>
+            <div class="space-y-1">
+              <label class="flex items-center gap-2.5 py-1.5 cursor-pointer hover:text-base-content/80 transition-colors group">
+                <input type="checkbox" x-model="settings.ignoreSessionBuddy" @change="saveSettings" class="toggle toggle-xs shrink-0" />
+                <span class="text-sm text-base-content/70 group-hover:text-base-content">Ignore Session Buddy tabs</span>
+              </label>
+              <label class="flex items-center gap-2.5 py-1.5 cursor-pointer hover:text-base-content/80 transition-colors group">
+                <input type="checkbox" x-model="settings.ignoreNewTabs" @change="saveSettings" class="toggle toggle-xs shrink-0" />
+                <span class="text-sm text-base-content/70 group-hover:text-base-content">Ignore new tabs</span>
+              </label>
+              <label class="flex items-center gap-2.5 py-1.5 cursor-pointer hover:text-base-content/80 transition-colors group">
+                <input type="checkbox" x-model="settings.ignorePinnedTabs" @change="saveSettings" class="toggle toggle-xs shrink-0" />
+                <span class="text-sm text-base-content/70 group-hover:text-base-content">Ignore pinned tabs</span>
+              </label>
+              <label class="flex items-center gap-2.5 py-1.5 cursor-pointer hover:text-base-content/80 transition-colors group">
+                <input type="checkbox" x-model="settings.ignoreBrowserFeatureTabs" @change="saveSettings" class="toggle toggle-xs shrink-0" />
+                <span class="text-sm text-base-content/70 group-hover:text-base-content">Ignore browser feature tabs</span>
+              </label>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- === KOLEKSİYONLAR TAB === -->
+        <div x-show="settingsTab === 'collections'" class="divide-y divide-base-100">
+
+          <label class="flex items-center justify-between px-5 py-2.5 cursor-pointer hover:bg-base-200/30 transition-colors group">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <input type="checkbox" x-model="settings.askNameWhenSavingCollections" @change="saveSettings" class="toggle toggle-sm shrink-0" />
+              <span class="text-sm">Ask for name when saving collections</span>
+            </div>
+          </label>
+          <label class="flex items-center justify-between px-5 py-2.5 cursor-pointer hover:bg-base-200/30 transition-colors group">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <input type="checkbox" x-model="settings.autoNameCollections" @change="saveSettings" class="toggle toggle-sm shrink-0" />
+              <span class="text-sm">Auto-name collections</span>
+            </div>
+          </label>
+          <div class="flex items-center justify-between px-5 py-2.5">
+            <span class="text-sm">Default color:</span>
+            <select x-model="settings.collectionDefaultColor" @change="saveSettings" class="select select-xs select-bordered w-24 text-xs">
+              <option>None</option>
+              <option>Red</option>
+              <option>Orange</option>
+              <option>Yellow</option>
+              <option>Green</option>
+              <option>Blue</option>
+              <option>Purple</option>
+              <option>Pink</option>
+            </select>
+          </div>
+
+          <div class="bg-base-50/50 px-5 py-2.5">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-base-content/40 mb-1.5">Confirmations</div>
+            <div class="space-y-1">
+              <label class="flex items-center gap-2.5 py-1.5 cursor-pointer hover:text-base-content/80 transition-colors group">
+                <input type="checkbox" x-model="settings.confirmDeleteCollections" @change="saveSettings" class="toggle toggle-xs shrink-0" />
+                <span class="text-sm text-base-content/70 group-hover:text-base-content">Confirm deleting collections</span>
+              </label>
+              <label class="flex items-center gap-2.5 py-1.5 cursor-pointer hover:text-base-content/80 transition-colors group">
+                <input type="checkbox" x-model="settings.confirmMoveFoldersLinks" @change="saveSettings" class="toggle toggle-xs shrink-0" />
+                <span class="text-sm text-base-content/70 group-hover:text-base-content">Confirm moving folders and links</span>
+              </label>
+              <label class="flex items-center gap-2.5 py-1.5 cursor-pointer hover:text-base-content/80 transition-colors group">
+                <input type="checkbox" x-model="settings.confirmDeleteFoldersLinks" @change="saveSettings" class="toggle toggle-xs shrink-0" />
+                <span class="text-sm text-base-content/70 group-hover:text-base-content">Confirm deleting folders and links</span>
+              </label>
+              <label class="flex items-center gap-2.5 py-1.5 cursor-pointer hover:text-base-content/80 transition-colors group">
+                <input type="checkbox" x-model="settings.confirmSort" @change="saveSettings" class="toggle toggle-xs shrink-0" />
+                <span class="text-sm text-base-content/70 group-hover:text-base-content">Confirm sort</span>
+              </label>
+              <label class="flex items-center gap-2.5 py-1.5 cursor-pointer hover:text-base-content/80 transition-colors group">
+                <input type="checkbox" x-model="settings.confirmUnify" @change="saveSettings" class="toggle toggle-xs shrink-0" />
+                <span class="text-sm text-base-content/70 group-hover:text-base-content">Confirm unify</span>
+              </label>
+              <label class="flex items-center gap-2.5 py-1.5 cursor-pointer hover:text-base-content/80 transition-colors group">
+                <input type="checkbox" x-model="settings.confirmReplaceWithOpenTabs" @change="saveSettings" class="toggle toggle-xs shrink-0" />
+                <span class="text-sm text-base-content/70 group-hover:text-base-content">Confirm replace with open tabs</span>
+              </label>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- === GEÇMİŞ TAB === -->
+        <div x-show="settingsTab === 'history'" class="divide-y divide-base-100">
+
+          <label class="flex items-center justify-between px-5 py-2.5 cursor-pointer hover:bg-base-200/30 transition-colors group">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <input type="checkbox" x-model="settings.confirmDeleteEvents" @change="saveSettings" class="toggle toggle-sm shrink-0" />
+              <span class="text-sm">Confirm deleting events</span>
+            </div>
+          </label>
+          <label class="flex items-center justify-between px-5 py-2.5 cursor-pointer hover:bg-base-200/30 transition-colors group">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <input type="checkbox" x-model="settings.confirmDeleteWindowsTabs" @change="saveSettings" class="toggle toggle-sm shrink-0" />
+              <span class="text-sm">Confirm deleting windows and tabs</span>
+            </div>
+          </label>
+
+          <div class="px-5 py-3">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-base-content/40 mb-2">Snapshots</div>
+            <div class="flex items-center justify-between py-1.5">
+              <span class="text-sm">Check for changes every</span>
+              <div class="flex items-center gap-2">
+                <select x-model="interval" @change="saveSettings" class="select select-xs select-bordered text-xs">
+                  <option value="15">15 Dakika</option>
+                  <option value="30">30 Dakika</option>
+                  <option value="60">1 Saat</option>
+                  <option value="120">2 Saat</option>
+                  <option value="240">4 Saat</option>
+                  <option value="720">12 Saat</option>
+                  <option value="1440">24 Saat</option>
+                </select>
+                <svg viewBox="0 0 24 24" height="14" width="14" fill="none" stroke="currentColor" stroke-width="2" class="text-base-content/30 shrink-0 cursor-help" title="A snapshot is only created if something has changed">
+                  <circle cx="12" cy="12" r="10"/>
+                  <line x1="12" y1="16" x2="12" y2="12"/>
+                  <line x1="12" y1="8" x2="12.01" y2="8"/>
+                </svg>
+              </div>
+            </div>
+            <div class="text-xs text-base-content/40 pl-0.5">
+              Sonraki kontrol: <span class="font-mono font-medium" x-text="nextCheckText"></span>
+            </div>
+          </div>
+
+          <div class="px-5 py-3">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-base-content/40 mb-2">Retention</div>
+            <div class="flex items-center justify-between py-1.5">
+              <span class="text-sm">Keep events from the last</span>
+              <div class="flex items-center gap-2">
+                <input type="number" x-model.number="settings.keepEventsLast" @change="saveSettings" class="input input-xs input-bordered w-14 text-center" min="1" />
+                <span class="text-xs text-base-content/50">yıl</span>
+                <svg viewBox="0 0 24 24" height="14" width="14" fill="none" stroke="currentColor" stroke-width="2" class="text-base-content/30 shrink-0 cursor-help" title="Events may be removed sooner when storage is low">
+                  <circle cx="12" cy="12" r="10"/>
+                  <line x1="12" y1="16" x2="12" y2="12"/>
+                  <line x1="12" y1="8" x2="12.01" y2="8"/>
+                </svg>
+              </div>
+            </div>
+            <div class="flex items-center justify-between py-1.5">
+              <span class="text-sm">Keep at most</span>
+              <div class="flex items-center gap-2">
+                <input type="number" x-model.number="settings.keepMaxEvents" @change="saveSettings" class="input input-xs input-bordered w-14 text-center" min="1" />
+                <span class="text-xs text-base-content/50">events</span>
+                <svg viewBox="0 0 24 24" height="14" width="14" fill="none" stroke="currentColor" stroke-width="2" class="text-base-content/30 shrink-0 cursor-help" title="Number of events are limited by available storage">
+                  <circle cx="12" cy="12" r="10"/>
+                  <line x1="12" y1="16" x2="12" y2="12"/>
+                  <line x1="12" y1="8" x2="12.01" y2="8"/>
+                </svg>
+              </div>
+            </div>
+          </div>
+
+          <div class="px-5 py-3 flex gap-2">
+            <button @click="clearHistory" class="btn btn-xs btn-outline btn-error normal-case">Clear history</button>
+            <button @click="removeSnapshotsOnly" class="btn btn-xs btn-outline normal-case">Remove snapshots only</button>
+          </div>
+
+        </div>
+
+        <!-- === GENERAL TAB === -->
+        <div x-show="settingsTab === 'general'" class="divide-y divide-base-100">
+
+          <label class="flex items-center justify-between px-5 py-2.5 cursor-pointer hover:bg-base-200/30 transition-colors group">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <input type="checkbox" x-model="settings.singleClickClose" @change="saveSettings" class="toggle toggle-sm shrink-0" />
+              <span class="text-sm">Enable single-click close and delete</span>
+            </div>
+            <svg viewBox="0 0 24 24" height="14" width="14" fill="none" stroke="currentColor" stroke-width="2" class="text-base-content/30 shrink-0 cursor-help opacity-0 group-hover:opacity-100 transition-opacity" title="Close tabs and delete links by clicking their icon">
+              <circle cx="12" cy="12" r="10"/>
+              <line x1="12" y1="16" x2="12" y2="12"/>
+              <line x1="12" y1="8" x2="12.01" y2="8"/>
+            </svg>
+          </label>
+
+          <label class="flex items-center justify-between px-5 py-2.5 cursor-pointer hover:bg-base-200/30 transition-colors group">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <input type="checkbox" x-model="settings.alwaysShowCounts" @change="saveSettings" class="toggle toggle-sm shrink-0" />
+              <span class="text-sm">Always show tab and link counts</span>
+            </div>
+            <svg viewBox="0 0 24 24" height="14" width="14" fill="none" stroke="currentColor" stroke-width="2" class="text-base-content/30 shrink-0 cursor-help opacity-0 group-hover:opacity-100 transition-opacity" title="Permanently show counts next to windows and folders instead of only on hover">
+              <circle cx="12" cy="12" r="10"/>
+              <line x1="12" y1="16" x2="12" y2="12"/>
+              <line x1="12" y1="8" x2="12.01" y2="8"/>
+            </svg>
+          </label>
+
+          <div class="px-5 py-3">
+            <div class="flex items-center gap-2 mb-2.5">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-base-content/40">Copy As formats</span>
+              <svg viewBox="0 0 24 24" height="14" width="14" fill="none" stroke="currentColor" stroke-width="2" class="text-base-content/30 shrink-0 cursor-help" title="Select the formats to show in the &quot;Copy as&quot; menu">
+                <circle cx="12" cy="12" r="10"/>
+                <line x1="12" y1="16" x2="12" y2="12"/>
+                <line x1="12" y1="8" x2="12.01" y2="8"/>
+              </svg>
+            </div>
+            <div class="grid grid-cols-2 gap-x-4 gap-y-0.5">
+              <label class="flex items-center gap-2.5 py-1.5 cursor-pointer hover:text-base-content/80 transition-colors group">
+                <input type="checkbox" x-model="settings.copyFormats.title" @change="saveSettings" class="checkbox checkbox-xs shrink-0" />
+                <span class="text-sm text-base-content/70 group-hover:text-base-content">Title</span>
+              </label>
+              <label class="flex items-center gap-2.5 py-1.5 cursor-pointer hover:text-base-content/80 transition-colors group">
+                <input type="checkbox" x-model="settings.copyFormats.titleUrl" @change="saveSettings" class="checkbox checkbox-xs shrink-0" />
+                <span class="text-sm text-base-content/70 group-hover:text-base-content">Title &amp; URL</span>
+              </label>
+              <label class="flex items-center gap-2.5 py-1.5 cursor-pointer hover:text-base-content/80 transition-colors group">
+                <input type="checkbox" x-model="settings.copyFormats.markdown" @change="saveSettings" class="checkbox checkbox-xs shrink-0" />
+                <span class="text-sm text-base-content/70 group-hover:text-base-content">Markdown</span>
+              </label>
+              <label class="flex items-center gap-2.5 py-1.5 cursor-pointer hover:text-base-content/80 transition-colors group">
+                <input type="checkbox" x-model="settings.copyFormats.bbcode" @change="saveSettings" class="checkbox checkbox-xs shrink-0" />
+                <span class="text-sm text-base-content/70 group-hover:text-base-content">BBCode</span>
+              </label>
+              <label class="flex items-center gap-2.5 py-1.5 cursor-pointer hover:text-base-content/80 transition-colors group">
+                <input type="checkbox" x-model="settings.copyFormats.csv" @change="saveSettings" class="checkbox checkbox-xs shrink-0" />
+                <span class="text-sm text-base-content/70 group-hover:text-base-content">CSV</span>
+              </label>
+              <label class="flex items-center gap-2.5 py-1.5 cursor-pointer hover:text-base-content/80 transition-colors group">
+                <input type="checkbox" x-model="settings.copyFormats.json" @change="saveSettings" class="checkbox checkbox-xs shrink-0" />
+                <span class="text-sm text-base-content/70 group-hover:text-base-content">JSON</span>
+              </label>
+              <label class="flex items-center gap-2.5 py-1.5 cursor-pointer hover:text-base-content/80 transition-colors group">
+                <input type="checkbox" x-model="settings.copyFormats.html" @change="saveSettings" class="checkbox checkbox-xs shrink-0" />
+                <span class="text-sm text-base-content/70 group-hover:text-base-content">HTML</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="px-5 py-3">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-base-content/40 mb-2">Keyboard shortcuts</div>
+            <button @click="openShortcuts" class="btn btn-xs btn-outline btn-primary normal-case">Open extension shortcuts</button>
+          </div>
+
+          <div class="px-5 py-3">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-base-content/40 mb-2">Stats</div>
+            <button @click="saveDiagnostics" class="btn btn-xs btn-outline normal-case">Save diagnostics</button>
+            <label class="flex items-center justify-between mt-3 cursor-pointer hover:text-base-content/80 transition-colors group">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <input type="checkbox" x-model="settings.shareAnonymousStats" @change="saveSettings" class="toggle toggle-sm shrink-0" />
+                <span class="text-sm text-base-content/70 group-hover:text-base-content">Share anonymous usage statistics</span>
+              </div>
+              <svg viewBox="0 0 24 24" height="14" width="14" fill="none" stroke="currentColor" stroke-width="2" class="text-base-content/30 shrink-0 cursor-help opacity-0 group-hover:opacity-100 transition-opacity" title="Help improve NGB by allowing the collection of anonymous usage statistics. No personal information or browsing data is collected.">
+                <circle cx="12" cy="12" r="10"/>
+                <line x1="12" y1="16" x2="12" y2="12"/>
+                <line x1="12" y1="8" x2="12.01" y2="8"/>
+              </svg>
+            </label>
+          </div>
+
+        </div>
+
+      </div>
+
+      <!-- Footer -->
+      <div class="flex items-center justify-between px-5 py-3 border-t border-base-200 bg-base-50/50">
+        <a href="https://github.com/anomalyco/ngb-extension" target="_blank" rel="noopener"
+          class="text-xs text-base-content/40 hover:text-primary transition-colors">v2.1</a>
+        <button @click="closeSettings" class="btn btn-sm btn-primary px-5 rounded-lg normal-case">Close</button>
+      </div>
+
+    </div>
+  </div>
+
+  </div>
+
+  <script type="module" src="/src/dashboard.ts"></script>
+</body>
+
+</html>
