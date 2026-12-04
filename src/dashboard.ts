@@ -3,7 +3,7 @@ import './style.css'
 import type { TabData, WindowData, Snapshot, NGBSettings, Collection, FilteredWindow, FormattedHistory } from './types'
 import { DEFAULT_SETTINGS, FALLBACK_ICON } from './defaults'
 import { applyTheme, getFaviconUrl, groupColorStyle } from './helpers'
-import { getLatestSnapshot, getNextCheckText, pruneHistory } from './state'
+import { getLatestSnapshot, getNextCheckText } from './state'
 
 interface NGBComponent {
   liveState: WindowData[]

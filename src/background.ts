@@ -7,28 +7,6 @@ chrome.action.onClicked.addListener(() => {
   chrome.tabs.create({ url })
 })
 
-const STORAGE_LIMIT = 8 * 1024 * 1024
-
-async function getStorageSize(): Promise<number> {
-  const all = await chrome.storage.local.get(null)
-  return new Blob([JSON.stringify(all)]).size
-}
-
-async function cleanupByStorageLimit(): Promise<void> {
-  const size = await getStorageSize()
-  if (size < STORAGE_LIMIT) return
-
-  const result = await chrome.storage.local.get(['history_snapshots', 'ngb_settings'])
-  const settings = mergeSettings(result.ngb_settings as Partial<NGBSettings>)
-  const history = ((result.history_snapshots as Snapshot[]) || [])
-  // Depolama sınırına yaklaşıldığında ayarlara göre buda; yine de büyükse en yenileri tut.
-  let trimmed = pruneHistory(history, settings)
-  if (trimmed.length === history.length && trimmed.length > 0) {
-    trimmed = trimmed.slice(0, Math.max(1, Math.floor(trimmed.length / 2)))
-  }
-  await chrome.storage.local.set({ history_snapshots: trimmed })
-}
-
 async function readSettings(): Promise<NGBSettings> {
   const result = await chrome.storage.local.get(['ngb_settings'])
   return mergeSettings(result.ngb_settings as Partial<NGBSettings>)
@@ -114,9 +92,9 @@ async function updateLocalBrowserState(sessionType: string = 'live'): Promise<vo
         data: filtered,
       }
       history.unshift(newSnapshot)
+      // unlimitedStorage izni olduğu için 8MB zorlaması yok; budama yalnız ayarlarla yapılır.
       const pruned = pruneHistory(history, settings, ts)
       await chrome.storage.local.set({ history_snapshots: pruned })
-      await cleanupByStorageLimit()
     }
   } catch (e) {
     console.error('NGB Background Storage Error:', e)
