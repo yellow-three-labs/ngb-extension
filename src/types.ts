@@ -12,6 +12,7 @@ export interface TabData {
   title: string
   is_active: boolean
   fav_icon: string | null
+  pinned?: boolean
 }
 
 export interface WindowData {
@@ -59,6 +60,7 @@ export interface NGBSettings {
   ignoreNewTabs: boolean
   ignorePinnedTabs: boolean
   ignoreBrowserFeatureTabs: boolean
+  ignoreIncognito: boolean
   askNameWhenSavingCollections: boolean
   autoNameCollections: boolean
   collectionDefaultColor: string

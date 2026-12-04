@@ -27,6 +27,7 @@ export const DEFAULT_SETTINGS: NGBSettings = {
   ignoreNewTabs: false,
   ignorePinnedTabs: false,
   ignoreBrowserFeatureTabs: false,
+  ignoreIncognito: true,
   askNameWhenSavingCollections: true,
   autoNameCollections: true,
   collectionDefaultColor: 'None',
