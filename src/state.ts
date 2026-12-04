@@ -58,13 +58,20 @@ export function filterWindows(windows: WindowData[], settings: NGBSettings): Win
   return result
 }
 
+function safePositiveInt(value: unknown, fallback: number): number {
+  const n = typeof value === 'number' ? value : Number(value)
+  if (!Number.isFinite(n) || n < 1) return fallback
+  return Math.floor(n)
+}
+
 /**
  * Geçmişi budar: en fazla keepMaxEvents kayıt, keepEventsLast yıldan eski olanlar silinir.
  * Geçmiş en yeni başta tutulur (mevcut sıraya dokunulmaz).
+ * Geçersiz/boş/1'den küçük değerlerde varsayılan ayarlara düşer (geçmişi yanlışlıkla silmemek için).
  */
 export function pruneHistory(history: Snapshot[], settings: NGBSettings, now: Date = new Date()): Snapshot[] {
-  const maxEvents = Math.max(0, settings.keepMaxEvents || 0)
-  const years = Math.max(0, settings.keepEventsLast || 0)
+  const maxEvents = safePositiveInt(settings.keepMaxEvents, DEFAULT_SETTINGS.keepMaxEvents)
+  const years = safePositiveInt(settings.keepEventsLast, DEFAULT_SETTINGS.keepEventsLast)
   const cutoff = new Date(now).getTime() - years * 365 * 24 * 60 * 60 * 1000
 
   const byAge = (history || []).filter((snap) => {

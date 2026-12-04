@@ -203,6 +203,34 @@ describe('pruneHistory', () => {
   it('boş listeyi olduğu gibi döndürür', () => {
     expect(pruneHistory([], makeSettings(), new Date())).toEqual([])
   })
+
+  it('geçersiz keepMaxEvents değerlerinde geçmişi silmez, varsayılanı kullanır', () => {
+    const now = new Date('2026-06-01T00:00:00Z')
+    const history = [
+      makeSnapshot({ id: 3, timestamp: '2026-05-03T00:00:00Z' }),
+      makeSnapshot({ id: 2, timestamp: '2026-05-02T00:00:00Z' }),
+      makeSnapshot({ id: 1, timestamp: '2026-05-01T00:00:00Z' }),
+    ]
+    const cases = ['', 0, -3, NaN, undefined, null, 'abc'] as unknown as number[]
+    for (const keepMaxEvents of cases) {
+      const result = pruneHistory(history, makeSettings({ keepMaxEvents, keepEventsLast: 10 }), now)
+      expect(result.map(s => s.id)).toEqual([3, 2, 1])
+    }
+  })
+
+  it('geçersiz keepEventsLast değerlerinde geçmişi silmez, varsayılanı kullanır', () => {
+    // 2026-05 kayıtları varsayılan 10 yıl penceresinde kalmalı (kesim anı "şimdi"ye düşmemeli)
+    const now = new Date('2026-06-01T00:00:00Z')
+    const history = [
+      makeSnapshot({ id: 2, timestamp: '2026-05-01T00:00:00Z' }),
+      makeSnapshot({ id: 1, timestamp: '2026-04-01T00:00:00Z' }),
+    ]
+    const cases = ['', 0, -1, NaN, undefined, null, 'abc'] as unknown as number[]
+    for (const keepEventsLast of cases) {
+      const result = pruneHistory(history, makeSettings({ keepMaxEvents: 500, keepEventsLast }), now)
+      expect(result.map(s => s.id)).toEqual([2, 1])
+    }
+  })
 })
 
 describe('getLatestSnapshot / getNextCheckText', () => {
