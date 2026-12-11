@@ -1,239 +1,128 @@
-# NGB Extension — Detaylı Geliştirme Planı
+# NGB — Proje Planı
 
-> Son güncelleme: 2026-06-01
+> Son güncelleme: 2026-12-11 · Önceki plan (2026-06-01) bu dosyanın git geçmişinde.
 
-## Mevcut Durum Özeti
+## Hedef
 
-| Alan | Durum |
+Kullanıcının bütün tarayıcılarını — **bilgisayarda** Chrome, Brave, Chromium, Zen; **telefonda**
+Firefox — tek panelden yönetmek:
+
+1. **Sekmeler ve gruplar:** hangi tarayıcıda hangi sekmeler/gruplar açık, tarayıcı tarayıcı göster ve yönet
+   (kapat, git, aç, gruba al). **Gizli sekmeler dahil.** Aynı sayfa iki tarayıcıda açıksa bildir.
+2. **Gizli sekmeden kaydet:** gizli sekmedeki bir sayfa **NGB'nin kendi kaydedilenler listesine** eklenebilsin
+   (tarayıcının yer işaretine değil).
+3. **Yer işaretleri:** her tarayıcının **kendi** yer işaretlerini tek ekranda gör, düzenle ve birleştir;
+   değişiklik ilgili tarayıcıya geri yazılsın.
+4. **Cihazlar:** kendi bilgisayarı + telefonu. Panel ikisinden de açılır (mobil uyumlu).
+
+## Kararlar
+
+| Karar | Neden |
 |---|---|
-| Dashboard UI | ✅ Tamamlandı (3 sütun, arama, tema) |
-| Settings Modal | ✅ 4-tab MUI-style, persist |
-| TabGroups | ✅ Chrome'da çalışıyor |
-| Snapshot History | ✅ Timeline + geçmiş görüntüleme |
-| Collections | ✅ Kaydet/yükle/sil |
-| Import/Export | ✅ JSON |
-| Build Pipeline | ✅ Vite + TS, otomatik |
-| Cross-browser | ❌ Sadece Chrome |
-| Snapshot Restore | ❌ Geri yükleme yok |
-| Settings → Background | ❌ Ayarlar background.js'e bağlı değil |
-| Browser Identity | ❌ Hangi tarayıcı bilinmiyor |
+| Sunucu (`ngb-server`, Laravel) **merkez**, en başta yapılır | Birden çok tarayıcı + telefon tek yerde buluşacak; durumu, aynı-sayfa uyarısını ve komut kuyruğunu sunucu tutar |
+| Sunucu **bu makinede** (lerd, `ngb.test`) çalışır, bulut yok | Veri dışarı çıkmasın; telefon aynı özel ağdan erişir (bkz. Faz 8) |
+| Yer işaretleri eklentinin **`bookmarks` API'si** ile okunur/yazılır | Hem okur hem **yazar** (düzenle/birleştir mümkün); hem Chromium hem Firefox'ta var |
+| **Linkwarden kullanılmayacak** | Tarayıcıların kendi yer işaretleri isteniyor, ayrı bir depo değil |
+| **HackBrowserData kullanılmayacak** | Salt-okur (yazamaz → birleştiremez), Android yok, kütüphane değil (CLI, internal paketler), Zen/Firefox türevleri resmî listede yok |
+| Firefox/Zen için eklenti çatısı (WXT veya eşdeğeri) — Faz 4'te karar | Elle polyfill + ayrı manifest yerine tek kaynaktan Chrome + Firefox (masaüstü ve Android) paketi |
+| Telefonda yönetilen tarayıcı **Firefox** olur | Android Chrome'a eklenti kurulamaz, sekmeleri dışarıdan yönetilemez; eklenti kurulabilen tek mobil tarayıcı Firefox **(kullanıcı onayı bekleniyor)** |
 
----
+## Mevcut durum (2026-12-11)
 
-## Phase A: Cross-Browser Foundation (KRİTİK — 3-4 gün)
+Çalışan: tam sayfa panel, pencere/sekme/grup görünümü, arama, tema, sekmeye git/kapat,
+periyodik ve kapanışta oturum kaydı, zaman tüneli, koleksiyonlar, JSON dışa/içe aktarma.
+Faz 0–1 (test altyapısı, CI, ayar filtreleri, geçmiş düzeltmeleri) PR #2'de inceleme bekliyor.
 
-> Bu olmadan extension sadece Chrome'da çalışır. Her şey buna bağlı.
+Düzeltilecek / eksik:
+- **PR #2'deki `ignoreIncognito` varsayılanı `true`** gizli-sekme isteğine ters → `false` olacak.
+- Kaydedilmiş oturum geri yüklenemiyor (yalnız görüntüleniyor).
+- Eklenti sunucuyla konuşmuyor; yer işaretlerine hiç dokunmuyor.
+- Sunucu: `browser_sessions`'ta `user_id`/`browser` yok; `down()` yanlış tabloyu siliyor.
 
-### A1. `webextension-polyfill` Kurulumu
-- `npm install webextension-polyfill` + `@types/webextension-polyfill`
-- `src/polyfill.ts` oluştur → `import browser from 'webextension-polyfill'` export
-- Tüm `chrome.*` çağrılarını `browser.*` ile değiştir (background.ts, dashboard.ts)
-- `vite.config.ts`'ye polyfill'i background entry'e dahil et
+## Fazlar
 
-### A2. Browser-Specific Manifest Dosyaları
-```
-public/
-├── manifest.chrome.json    ← mevcut (MV3, tabGroups, favicon)
-├── manifest.firefox.json   ← MV3, tabGroups YOK, favicon YOK, browser_specific_settings
-└── manifest.edge.json      ← Chrome ile aynı (Chromium tabanlı)
-```
-- `vite.config.ts`'de `--target chrome|firefox|edge` flag'i
-- `package.json` scriptleri: `build:chrome`, `build:firefox`, `build:edge`, `build:all`
-- Build sonrası doğru manifest'i kopyala
+Süreler **iş günü** (1 gün ≈ 6 saat). Kod opencode'a yazdırılıp Claude tarafından inceleniyor;
+asıl zaman inceleme, tarayıcıda deneme ve düzeltme turlarında.
 
-### A3. `tabGroups` API — Optional Yap
-- `background.ts`: `chrome.tabGroups` çağrılarını `typeof chrome.tabGroups !== 'undefined'` kontrolü ile sar
-- Firefox'ta groups boş array döner, dashboard zaten `groups: win.groups || []` ile handle ediyor
-- `manifest.firefox.json`'dan `"tabGroups"` permission'ını kaldır
+### Faz 0 — Altyapı · 0,5 gün
+- [x] Git + özel GitHub repoları (`ngb-extension`, `ngb-server`)
+- [x] Vitest + `chrome.*` mantığı saf fonksiyonlarda; `npm test`, `npm run typecheck`
+- [x] GitHub Actions: typecheck + test + build
 
-### A4. `favicon` Permission — Chrome-Only
-- `manifest.firefox.json`'dan `"favicon"` permission'ını kaldır
-- `web_accessible_resources`'daki `/_favicon/*` Firefox'ta yok
-- `helpers.ts` → `getFaviconUrl()`: Firefox'ta `tab.favIconUrl`'i doğrudan kullan (Chrome'daki `/_favicon/` endpoint'i Firefox'ta yok)
+### Faz 1 — Temel düzeltmeler · 1 gün (PR #2, incelemede)
+- [x] Ayarları arka plana bağla (sabitlenmiş/yeni sekme/tarayıcı sayfası filtreleri)
+- [x] Geçmiş budama `keepMaxEvents`/`keepEventsLast` ile; `unlimitedStorage`; "son kayıt" hatası; simge rozeti
+- [ ] **`ignoreIncognito` varsayılanı `false`** (gizli sekmeler kaydedilsin); ayar kalsın
 
-### A5. Service Worker vs Event Page
-- Chrome/Edge: Service Worker (mevcut)
-- Firefox MV3: Event Pages (Service Worker desteği henüz tam değil)
-- `manifest.firefox.json`'da `"background": { "scripts": ["background.js"], "type": "module" }`
+### Faz 2 — Gizli sekmeden NGB'ye kaydet · 1 gün
+- [ ] Sağ tık / panel düğmesi: açık (gizli dahil) sayfayı NGB'nin **kaydedilenler** listesine ekle
+- [ ] Kaydedilenler görünümü: ara, aç, sil; tarayıcı yer işaretinden ayrı
+- [ ] Gizli pencerede çalışması için kullanıcının "gizli pencerede izin ver" demesi gerektiğini not et
 
-### A6. Browser Detection Runtime
-```typescript
-// src/helpers.ts
-export function detectBrowser(): string {
-  const ua = navigator.userAgent
-  if (ua.includes('Firefox')) return 'firefox'
-  if (ua.includes('Edg/')) return 'edge'
-  if (ua.includes('OPR/')) return 'opera'
-  return 'chrome'
-}
-```
+### Faz 3 — Oturum geri yükleme · 1 gün
+- [ ] Geçmişten / koleksiyondan "Oturumu geri yükle": pencere + grupları yeniden kur
+- [ ] Zaten açık URL'leri atla seçeneği, çok sekme uyarısı; tek pencere/sekme geri yükleme
 
----
+### Faz 4 — Çapraz tarayıcı · 2–3 gün
+- [ ] Eklenti çatısı seçimi; tek kaynaktan Chrome + Firefox (masaüstü **ve** Android) paketi
+- [ ] `tabGroups` / `/_favicon/` yalnız Chromium; Firefox'ta `favIconUrl`
+- [ ] Tarayıcı kimliği (Chrome/Brave/Chromium/Zen/Firefox) her kayda yazılsın
+- [ ] Masaüstü dört tarayıcıda + Android Firefox'ta elle deneme
 
-## Phase B: Core Feature Completion (2-3 gün)
+### Faz 5 — Sunucu merkez · 2 gün
+- [ ] `browser_sessions`'a `user_id` + `browser` + `device`; `down()` düzeltmesi; Sanctum korumalı
+      `PUT /api/v1/sessions/live`, `GET /api/v1/sessions`, testler
+- [ ] Eklenti: ayarlarda sunucu adresi + token; canlı durumu (debounce'lu) gönder, diğerlerini çek
 
-### B1. Snapshot Geri Yükleme (Restore)
-- `dashboard.ts`'ye `restoreSnapshot(data: WindowData[])` metodu ekle
-- Mantık:
-  1. Kullanıcı geçmiş snapshot'a bakarken "Oturumu Geri Yükle" butonu
-  2. Onay dialogu (settings.confirmDeleteWindowsTabs ayarına bağlı)
-  3. Her WindowData için: `chrome.windows.create({ url: tabs.map(t => t.url) })`
-  4. Grupları yeniden oluştur (`chrome.tabs.group`)
-  5. `backToLive()` çağır
-- `ngb-dashboard.html`: `isViewingHistory` durumunda header'da buton göster
-- Duplicate tab kontrolü: aynı URL zaten açıksa skip veya uyarı
+### Faz 6 — Birleşik panel · 3 gün
+- [ ] Web panelinde tarayıcı tarayıcı sekme/grup görünümü (gizli dahil)
+- [ ] "Aynı sayfa birden çok tarayıcıda açık" uyarısı
+- [ ] Panelden yönetim: başka tarayıcıdaki sekmeyi kapat / o tarayıcıda aç / gruba al
+- [ ] Mobil uyumlu düzen
 
-### B2. Settings → Background.js Entegrasyonu
-- `background.ts`'de `updateLocalBrowserState()` fonksiyonunda ayarları oku:
-  ```typescript
-  const settings = await chrome.storage.local.get('ngb_settings')
-  ```
-- Uygulanacak filtreler:
-  - `ignorePinnedTabs` → `tabs.filter(t => !t.pinned)`
-  - `ignoreNewTabs` → `chrome://newtab` URL'lerini filtrele
-  - `ignoreBrowserFeatureTabs` → `chrome://`, `edge://` URL'lerini filtrele
-  - `ignoreSessionBuddy` → Session Buddy extension URL'ini filtrele
-  - `bypassIncognito` → `windows.filter(w => !w.incognito)`
-- Snapshot limit: `keepMaxEvents` → `history.length > settings.keepMaxEvents` kontrolü
-- Snapshot yaş limiti: `keepEventsLast` yıl → eski snapshot'ları temizle
+### Faz 7 — Yer işaretleri · 3–4 gün
+- [ ] Her tarayıcının yer işaretlerini oku (eklenti `bookmarks` API'si), sunucuda birleştir, tek ekranda göster
+- [ ] Düzenle (yeniden adlandır, taşı, sil) → ilgili tarayıcıya geri yaz
+- [ ] Tarayıcılar arası birleştirme + çift kayıt ayıklama (Chromium/Firefox klasör farkları, çakışma)
 
-### B3. Collection Geliştirmeleri
-- **Rename**: Koleksiyon adına çift tıkla → inline edit
-- **Color coding**: Koleksiyonlara renk etiketi (settings.collectionDefaultColor'dan)
-- **Export collection**: Tek koleksiyonu JSON olarak dışa aktar
-- **Collection count**: Sidebar'da her koleksiyonun yanında sekme sayısı badge'i
+### Faz 8 — Telefon erişimi · 1–2 gün
+- [ ] Telefon ↔ sunucu: Tailscale gibi özel ağ (internete açmadan)
+- [ ] Panel telefondan rahat kullanılabilsin; ana ekrana eklenebilir (PWA)
 
-### B4. Badge — Tab Count on Icon
-- `background.ts`: `chrome.action.setBadgeText({ text: String(totalTabs) })`
-- `settings.showTabCountOnIcon` true ise göster
-- Badge rengi: `chrome.action.setBadgeBackgroundColor({ color: '#6366f1' })`
+### Faz 9 — Kullanım kolaylığı ve toparlama · 2 gün
+- [ ] Klavye kısayolları, sağ tık menüsü, küçük açılır pencere
+- [ ] "Farklı kopyala" biçimleri (başlık, Markdown, CSV, HTML, JSON)
+- [ ] Testleri genişlet, README, CHANGELOG
 
----
+## Süre tahmini
 
-## Phase C: Browser Identity (1 gün)
-
-### C1. WindowData'ya Browser Field Ekle
-```typescript
-// types.ts
-export interface WindowData {
-  // ... mevcut alanlar
-  browser?: string  // 'chrome' | 'firefox' | 'edge' | 'opera'
-}
-```
-
-### C2. Background.ts'de Browser Bilgisi Yakala
-- `updateLocalBrowserState()` her window'a `browser: detectBrowser()` ekle
-- `detectBrowser()` background script'te `navigator.userAgent`'dan çalışır
-
-### C3. Dashboard'da Göster
-- Sidebar header'da: "NGB" + browser badge (Chrome/Firefox/Edge ikonu)
-- Window card header'ında: browser ikonu + "Chrome Pencere #1"
-- Zaman tünelinde: snapshot'ın hangi tarayıcıdan geldiği
-
----
-
-## Phase D: UX Polish (2-3 gün)
-
-### D1. Keyboard Shortcuts
-- `manifest.json`'a `"commands"` ekle:
-  ```json
-  "commands": {
-    "open-dashboard": { "suggested_key": { "default": "Ctrl+Shift+N" }, "description": "Open NGB Dashboard" },
-    "save-snapshot": { "suggested_key": { "default": "Ctrl+Shift+S" }, "description": "Save snapshot now" }
-  }
-  ```
-- `background.ts`: `chrome.commands.onCommand` listener
-
-### D2. Context Menu
-- Sağ tık → "NGB: Bu sekmeyi koleksiyona kaydet"
-- Sağ tık → "NGB: Tüm sekmeleri kopyala"
-- `manifest.json`'a `"contextMenus"` permission ekle
-
-### D3. Popup (Quick View)
-- `manifest.json`'a `"default_popup": "ngb-popup.html"` ekle
-- Mini popup: sadece sekme sayısı + son snapshot zamanı + "Dashboard'u Aç" butonu
-- Ayrı `src/popup.ts` + `ngb-popup.html`
-
-### D4. Copy As — Gerçek Implementasyon
-- Settings'teki `copyFormats` checkbox'ları şu an sadece UI
-- Dashboard'da seçili sekmeleri kopyalama fonksiyonları:
-  - Title → `tabs.map(t => t.title).join('\n')`
-  - Markdown → `` tabs.map(t => `- [${t.title}](${t.url})`).join('\n') ``
-  - CSV, JSON, HTML, BBCode formatları
-- "Kopyala" butonu → `navigator.clipboard.writeText()`
-
-### D5. Notification on Snapshot
-- `chrome.notifications.create()` ile snapshot kaydedildiğinde bildirim
-- `settings.warnOpenLotsTabs` ile çok sekme açıldığında uyarı
-
----
-
-## Phase E: Quality & Testing (1-2 gün)
-
-### E1. ESLint + Prettier
-- `npm install -D eslint @typescript-eslint/eslint-plugin prettier eslint-config-prettier`
-- `.eslintrc.json` + `.prettierrc`
-- `package.json`'a `lint` ve `format` scriptleri
-
-### E2. Unit Tests
-- `npm install -D vitest`
-- `src/helpers.test.ts` → `applyTheme`, `getFaviconUrl`, `groupColorStyle`, `detectBrowser`
-- `src/defaults.test.ts` → `DEFAULT_SETTINGS` yapısı
-
-### E3. Build Verification
-- `npm run build:all` → tüm browser target'ları derle
-- Her target için `dist-chrome/`, `dist-firefox/`, `dist-edge/` ayrı çıktı klasörleri
-
----
-
-## Phase F: Pre-Launch (1 gün)
-
-### F1. Store Listing
-- Chrome Web Store: description, screenshots, promotional images
-- Firefox Add-ons: AMO listing
-- Edge Add-ons: Edge listing
-
-### F2. Privacy Policy
-- Extension hiçbir veri toplamıyor (local-only storage)
-- `shareAnonymousStats` toggle'ı için açıklama
-
-### F3. README + CHANGELOG
-- Kurulum talimatları (developer mode ile yükleme)
-- Feature listesi
-- Screenshot'lar
-
----
-
-## Öncelik Sırası ve Bağımlılıklar
-
-```
-Phase A (Cross-Browser)  ←── HER ŞEY BUNA BAĞLI
-    │
-    ├── Phase B (Core Features)
-    │       │
-    │       ├── Phase C (Browser Identity) ← A'ya bağlı
-    │       │
-    │       └── Phase D (UX Polish) ← B'ye bağlı
-    │
-    └── Phase E (Quality) ← paralel yapılabilir
-
-Phase F (Pre-Launch) ←── en son
-```
-
-## Tahmini Süre
-
-| Phase | Süre | Öncelik |
+| Faz | İş günü | Kümülatif |
 |---|---|---|
-| A — Cross-Browser | 3-4 gün | 🔴 Kritik |
-| B — Core Features | 2-3 gün | 🟠 Yüksek |
-| C — Browser Identity | 1 gün | 🟡 Orta |
-| D — UX Polish | 2-3 gün | 🟡 Orta |
-| E — Quality | 1-2 gün | 🟢 Düşük |
-| F — Pre-Launch | 1 gün | 🟢 Düşük |
-| **Toplam** | **~10-14 gün** | |
+| 0 Altyapı | 0,5 (bitti) | 0,5 |
+| 1 Temel düzeltmeler | 1 (incelemede) | 1,5 |
+| 2 Gizli sekmeden kaydet | 1 | 2,5 |
+| 3 Oturum geri yükleme | 1 | 3,5 |
+| 4 Çapraz tarayıcı | 2–3 | 5,5–6,5 |
+| 5 Sunucu merkez | 2 | 7,5–8,5 |
+| 6 Birleşik panel | 3 | 10,5–11,5 |
+| 7 Yer işaretleri | 3–4 | 13,5–15,5 |
+| 8 Telefon erişimi | 1–2 | 14,5–17,5 |
+| 9 Kullanım kolaylığı | 2 | 16,5–19,5 |
 
-## Öneri
+- **Toplam: ~17–20 iş günü.**
+- Günde 2–3 saat → **~6–8 hafta**; tam gün → **~3,5–4 hafta**.
+- Tek tarayıcıda kullanılabilir ilk sürüm (Faz 0–3): **~3,5 iş günü**.
+- Masaüstü tüm tarayıcılar tek panelde (Faz 0–6): **~10–12 iş günü**.
+- En çok belirsizlik: Faz 4 (çatı geçişi + Android Firefox), Faz 7 (yer işareti birleştirme/çakışma),
+  Faz 8 (flatpak tarayıcılar + telefonun yerel sunucuya erişimi ve sertifika).
 
-**Phase A ile başla.** Cross-browser olmadan diğer her şey sadece Chrome'da çalışır ve Firefox desteği geldiğinde refactor gerektirir. Polyfill + manifest ayrımı + tabGroups optional yapılması temeli sağlamlaştırır.
+## Açık sorular
 
-Sonra **Phase B1 (Snapshot Restore)** — en çok istenen özellik, Session Buddy'nin killer feature'ı.
+- **Telefonda hangi tarayıcı kullanılıyor; "yönetilen mobil tarayıcı Firefox olur" kısıtı kabul mü?**
+  (Android Chrome yönetilemiyor.) Faz 4+ mobil kısmı bu cevaba bağlı.
+
+## Çalışma yöntemi
+
+- Her faz bir/birkaç dal (`feature/...`, `fix/...`), her dal bir PR; merge kullanıcı onayıyla.
+- Kodu opencode (ücretsiz modeller) yazar; Claude brief'i hazırlar, diff'i okur, testleri çalıştırır,
+  arayüzü tarayıcıda dener, PR'ı açar.
